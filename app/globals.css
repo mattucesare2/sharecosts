@@ -49,3 +49,11 @@ small{font-size:12px}
 /* riquadri evidenziati: totale e chi deve a chi */
 .hl{background:color-mix(in srgb,var(--ac) 14%,var(--card));border-color:var(--ac)}
 @media print{.hl{background:#fff;border:0}}
+/* v2 */
+.lb{display:flex;flex-direction:column;gap:3px;flex:1;min-width:130px;font-size:12px;color:var(--mut)}
+.lb select,.lb input{min-width:0}
+button:disabled{opacity:.55;cursor:default}
+button.sm{padding:3px 8px;font-size:12px;white-space:nowrap}
+.pos{color:#059669}.neg{color:#dc2626}
+@media(prefers-color-scheme:dark){.pos{color:#34d399}.neg{color:#f87171}}
+@media print{.pos,.neg{color:#000}}

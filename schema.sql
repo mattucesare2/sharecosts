@@ -1,0 +1,45 @@
+-- Schema Sharecosts v2 (Postgres / Neon)
+create table users (
+  id uuid primary key default gen_random_uuid(),
+  username text not null unique check (username ~ '^[a-z0-9_.-]{3,20}$'),
+  password_hash text not null,
+  created_at timestamptz not null default now()
+);
+create table lists (
+  id uuid primary key default gen_random_uuid(),
+  name text not null check (length(name) between 1 and 80),
+  user_id uuid not null references users(id) on delete cascade,
+  username text not null,
+  created_at timestamptz not null default now()
+);
+create table list_members (
+  list_id uuid not null references lists(id) on delete cascade,
+  username text not null,
+  weight numeric(6,2) not null default 1 check (weight > 0),
+  primary key (list_id, username)
+);
+create index on list_members (username);
+-- username = chi ha pagato; user_id = chi ha inserito la spesa
+create table expenses (
+  id uuid primary key default gen_random_uuid(),
+  list_id uuid not null references lists(id) on delete cascade,
+  user_id uuid not null references users(id) on delete cascade,
+  username text not null,
+  description text not null check (length(description) between 1 and 120),
+  amount numeric(10,2) not null check (amount > 0),
+  spent_on date not null default current_date,
+  created_at timestamptz not null default now()
+);
+create index on expenses (list_id, created_at desc);
+-- rimborsi già fatti tra partecipanti
+create table payments (
+  id uuid primary key default gen_random_uuid(),
+  list_id uuid not null references lists(id) on delete cascade,
+  from_user text not null,
+  to_user text not null,
+  amount numeric(10,2) not null check (amount > 0),
+  created_by text not null,
+  created_at timestamptz not null default now(),
+  check (from_user <> to_user)
+);
+create index on payments (list_id);

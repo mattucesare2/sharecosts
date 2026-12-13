@@ -1,25 +1,15 @@
 'use client';
-import { useEffect, useState } from 'react';
-import Link from 'next/link';
-import { supabase } from '../../lib/supabase';
-import { useApp, settle, eur } from '../../lib/app';
+import { useApp, useListData, settle, eur, fmtDate, NoList, VERSION } from '../../lib/app';
 
 export default function Riepilogo() {
-  const { cur, lists } = useApp();
-  const [exp, setExp] = useState([]); const [mem, setMem] = useState([]);
+  const { cur, curList } = useApp();
+  const [data] = useListData(cur, 30000);
 
-  useEffect(() => {
-    if (!cur) return;
-    (async () => {
-      const a = await supabase.from('expenses').select('*').eq('list_id', cur).order('created_at', { ascending: true });
-      const b = await supabase.from('list_members').select('*').eq('list_id', cur);
-      setExp(a.data || []); setMem(b.data || []);
-    })();
-  }, [cur]);
-
-  if (!cur) return <div className="card">Nessun elenco. Creane uno nella pagina <Link href="/elenchi"><b>Elenchi</b></Link>.</div>;
-  const s = settle(exp, mem);
-  const name = lists.find(l => l.id === cur)?.name;
+  if (!cur) return <NoList />;
+  if (!data) return <div className="card"><small>Caricamento…</small></div>;
+  const exp = [...data.expenses].reverse();
+  const { members: mem, payments: pay } = data;
+  const s = settle(exp, mem, pay);
   const d = new Date().toLocaleDateString('it-IT');
 
   return (
@@ -28,7 +18,7 @@ export default function Riepilogo() {
         <small>Anteprima del riepilogo</small>
         <button onClick={() => window.print()}>Stampa / Salva PDF</button>
       </div>
-      <h2 style={{ margin: '12px 0 2px' }}>Sharecosts — {name}</h2>
+      <h2 style={{ margin: '12px 0 2px' }}>Sharecosts — {curList?.name}</h2>
       <small>Riepilogo del {d}</small>
 
       <h3 style={{ marginTop: 16 }}>Spese</h3>
@@ -37,7 +27,7 @@ export default function Riepilogo() {
         <tbody>
           {exp.map(e => (
             <tr key={e.id}>
-              <td>{new Date(e.created_at).toLocaleDateString('it-IT')}</td>
+              <td>{fmtDate(e.spent_on)}</td>
               <td>{e.description}</td><td>{e.username}</td><td className="r">{eur(Number(e.amount))}</td>
             </tr>
           ))}
@@ -47,22 +37,33 @@ export default function Riepilogo() {
 
       <h3 style={{ marginTop: 16 }}>Per persona</h3>
       <table className="tb">
-        <thead><tr><th>Nome</th><th className="r">Quota (peso)</th><th className="r">Ha speso</th><th className="r">Deve sostenere</th><th className="r">Saldo</th></tr></thead>
+        <thead><tr><th>Nome</th><th className="r">Quota</th><th className="r">Ha speso</th><th className="r">Deve sostenere</th><th className="r">Rimborsi</th><th className="r">Saldo</th></tr></thead>
         <tbody>
           {s.rows.map(r => (
             <tr key={r.n}>
-              <td>{r.n}</td><td className="r">{r.w}</td><td className="r">{eur(r.paid)}</td>
-              <td className="r">{eur(r.owed)}</td><td className="r">{r.v >= 0 ? '+' : ''}{eur(r.v / 100)}</td>
+              <td>{r.n}</td><td className="r">{String(r.w).replace('.', ',')}</td><td className="r">{eur(r.paid)}</td>
+              <td className="r">{eur(r.owed)}</td><td className="r">{r.refunds ? eur(r.refunds) : '—'}</td>
+              <td className="r">{r.v > 0 ? '+' : ''}{eur(r.v / 100)}</td>
             </tr>
           ))}
         </tbody>
       </table>
 
+      {pay.length > 0 && <>
+        <h3 style={{ marginTop: 16 }}>Rimborsi già fatti</h3>
+        <table className="tb">
+          <thead><tr><th>Data</th><th>Da</th><th>A</th><th className="r">Importo</th></tr></thead>
+          <tbody>
+            {pay.map(p => <tr key={p.id}><td>{fmtDate(p.created_at)}</td><td>{p.from_user}</td><td>{p.to_user}</td><td className="r">{eur(Number(p.amount))}</td></tr>)}
+          </tbody>
+        </table>
+      </>}
+
       <h3 style={{ marginTop: 16 }}>Chi deve a chi</h3>
       {!s.out.length && <small>Tutto pareggiato.</small>}
       {s.out.map((o, i) => <div className="row" key={i}><span>{o.from} → {o.to}</span><b>{eur(o.v)}</b></div>)}
 
-      <p style={{ marginTop: 24 }}><small>Generato con Sharecosts by Cesare Mattu v1.0</small></p>
+      <p style={{ marginTop: 24 }}><small>Generato con Sharecosts by Cesare Mattu {VERSION}</small></p>
     </div>
   );
 }

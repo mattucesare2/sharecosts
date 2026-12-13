@@ -1,81 +1,81 @@
 'use client';
-import { useEffect, useState, useCallback } from 'react';
-import Link from 'next/link';
-import { supabase } from '../../lib/supabase';
-import { useApp, settle, num } from '../../lib/app';
+import { useState } from 'react';
+import { useApp, useListData, settle, num, api, NoList } from '../../lib/app';
 
 export default function Quote() {
-  const { cur, lists, isOwner } = useApp();
-  const [exp, setExp] = useState([]); const [mem, setMem] = useState([]);
+  const { cur, curList, isOwner, loadLists } = useApp();
+  const [data, reload] = useListData(cur);
   const [mName, setMName] = useState(''); const [mW, setMW] = useState('1');
-
-  const loadExp = useCallback(async () => {
-    if (!cur) return setExp([]);
-    const { data } = await supabase.from('expenses').select('*').eq('list_id', cur);
-    setExp(data || []);
-  }, [cur]);
-  const loadMem = useCallback(async () => {
-    if (!cur) return setMem([]);
-    const { data } = await supabase.from('list_members').select('*').eq('list_id', cur);
-    setMem(data || []);
-  }, [cur]);
-  useEffect(() => { loadExp(); loadMem(); }, [loadExp, loadMem]);
-  useEffect(() => {
-    const ch = supabase.channel('sc-quote-' + cur)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'expenses' }, loadExp)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'list_members' }, loadMem)
-      .subscribe();
-    return () => { supabase.removeChannel(ch); };
-  }, [cur, loadExp, loadMem]);
+  const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
 
   const setWeight = async (username, v) => {
+    setErr(''); setMsg('');
     const w = num(v);
-    if (!(w > 0)) return loadMem();
-    await supabase.from('list_members').upsert({ list_id: cur, username, weight: w }, { onConflict: 'list_id,username' });
-    loadMem();
+    if (!(w > 0)) { setErr('La quota deve essere un numero maggiore di 0'); return reload(); }
+    try {
+      const d = await api(`lists/${cur}/members`, 'PUT', { username, weight: w });
+      if (d.warning) setMsg(d.warning);
+      return true;
+    } catch (e) { setErr(e.message); }
+    finally { reload(); }
   };
-  const addMember = async () => {
+  const addMember = async e => {
+    e.preventDefault();
     const n = mName.trim().toLowerCase();
     if (!n) return;
-    await setWeight(n, mW || '1'); setMName(''); setMW('1');
+    if (await setWeight(n, mW || '1')) { setMName(''); setMW('1'); loadLists(); }
   };
   const delMember = async username => {
-    await supabase.from('list_members').delete().eq('list_id', cur).eq('username', username); loadMem();
+    if (!confirm(`Togliere ${username} dai partecipanti? Non vedrà più l'elenco.`)) return;
+    setErr('');
+    try { await api(`lists/${cur}/members?username=${encodeURIComponent(username)}`, 'DELETE'); }
+    catch (e) { setErr(e.message); }
+    reload();
   };
 
-  if (!cur) return <div className="card">Nessun elenco. Creane uno nella pagina <Link href="/elenchi"><b>Elenchi</b></Link>.</div>;
-  const s = settle(exp, mem);
-  const inMem = n => mem.some(m => m.username === n);
-  const curList = lists.find(l => l.id === cur);
+  if (!cur) return <NoList />;
+  if (!data) return <div className="card"><small>Caricamento…</small></div>;
+  const { expenses: exp, members: mem, payments: pay } = data;
+  const s = settle(exp, mem, pay);
+  const reg = Object.fromEntries(mem.map(m => [m.username, m.registered]));
+  const inMem = n => n in reg;
+  const creator = curList?.username;
 
   return (
     <div className="card">
       <h3>Partecipanti e quote{curList ? ` — ${curList.name}` : ''}</h3>
       <small>
         {isOwner
-          ? 'Solo gli utenti elencati qui possono vedere questo elenco e aggiungere spese: decidi tu chi, scrivendo il nome utente esatto. La quota è un peso: chi ha 2 paga il doppio di chi ha 1 (es. 0,5 per un bambino).'
-          : `Solo ${curList?.username}, che ha creato l'elenco, può aggiungere o togliere partecipanti e cambiare le quote.`}
+          ? 'Solo gli utenti elencati qui possono vedere questo elenco e aggiungere spese: scrivi il nome utente esatto. La quota è un peso: chi ha 2 paga il doppio di chi ha 1 (es. 0,5 per un bambino). Puoi aggiungere anche persone senza account: contano nelle quote.'
+          : `Solo ${creator}, che ha creato l'elenco, può aggiungere o togliere partecipanti e cambiare le quote.`}
       </small>
       {s.rows.map(r => (
-        <div className="row" key={r.n + r.w}>
-          <span>{r.n}{r.n === curList?.username && <small> (creatore)</small>}</span>
+        <div className="row" key={r.n + r.w} style={{ alignItems: 'center' }}>
+          <span>
+            {r.n}
+            {r.n === creator && <small> (creatore)</small>}
+            {inMem(r.n) && !reg[r.n] && <small> (senza account)</small>}
+            {!inMem(r.n) && <small> (non più partecipante)</small>}
+          </span>
           <span className="f" style={{ flexWrap: 'nowrap', alignItems: 'center' }}>
             {isOwner ? (
-              <input style={{ maxWidth: 70, minWidth: 0 }} inputMode="decimal" defaultValue={r.w}
+              <input style={{ maxWidth: 70, minWidth: 0 }} inputMode="decimal" defaultValue={String(r.w).replace('.', ',')}
                 onBlur={x => num(x.target.value) !== r.w && setWeight(r.n, x.target.value)} />
-            ) : <b>{r.w}</b>}
-            {isOwner && inMem(r.n) && r.n !== curList?.username &&
+            ) : <b>{String(r.w).replace('.', ',')}</b>}
+            {isOwner && inMem(r.n) && r.n !== creator &&
               <button className="g" title="Rimuovi (non vedrà più l'elenco)" onClick={() => delMember(r.n)}>✕</button>}
           </span>
         </div>
       ))}
       {isOwner && (
-        <div className="f" style={{ marginTop: 10 }}>
-          <input placeholder="Nome utente da aggiungere…" value={mName} onChange={e => setMName(e.target.value)} />
-          <input inputMode="decimal" value={mW} onChange={e => setMW(e.target.value)} style={{ maxWidth: 70, minWidth: 0 }} />
-          <button onClick={addMember}>Aggiungi</button>
-        </div>
+        <form className="f" style={{ marginTop: 10 }} onSubmit={addMember}>
+          <input placeholder="Nome utente da aggiungere…" autoCapitalize="none" value={mName} onChange={e => setMName(e.target.value)} />
+          <input inputMode="decimal" value={mW} onChange={e => setMW(e.target.value)} style={{ maxWidth: 70, minWidth: 0 }} title="Quota" />
+          <button type="submit">Aggiungi</button>
+        </form>
       )}
+      {msg && <p><small>ℹ️ {msg}</small></p>}
+      {err && <p className="err">{err}</p>}
     </div>
   );
 }
