@@ -31,6 +31,9 @@ async function visibleList(id, u) {
        (select 1 from list_members m where m.list_id = l.id and m.username = $3))`,
     [id, u.id, u.username]);
 }
+const isParty = async (listId, key) => key.startsWith('@')
+  ? UUID.test(key.slice(1)) && !!(await one('select 1 from list_groups where id=$1 and list_id=$2', [key.slice(1), listId]))
+  : isMember(listId, key);
 const isMember = async (listId, name) =>
   !!(await one('select 1 from list_members where list_id=$1 and username=$2', [listId, name]));
 
@@ -110,15 +113,16 @@ async function handle(req, path) {
 
     if (!c) {
       if (m === 'GET') {
-        const [expenses, members, payments] = await Promise.all([
+        const [expenses, members, payments, groups] = await Promise.all([
           q(`select ${EXP_COLS} from expenses where list_id = $1 order by spent_on desc, created_at desc`, [b]),
-          q(`select m.username, m.weight::float8 as weight, (u.id is not null) as registered
+          q(`select m.username, m.weight::float8 as weight, m.group_id, (u.id is not null) as registered
              from list_members m left join users u on u.username = m.username
              where m.list_id = $1 order by m.username`, [b]),
           q(`select id, from_user, to_user, amount::float8 as amount, created_by, created_at
              from payments where list_id = $1 order by created_at desc`, [b]),
+          q(`select id, name, weight::float8 as weight from list_groups where list_id = $1 order by name`, [b]),
         ]);
-        return json({ list, expenses, members, payments });
+        return json({ list, expenses, members, payments, groups });
       }
       if (!owner) return bad('Solo chi ha creato l\'elenco può farlo', 403);
       if (m === 'PATCH') {
@@ -145,6 +149,29 @@ async function handle(req, path) {
       return json({ id: e.id });
     }
 
+    if (c === 'groups' && m === 'POST') {
+      if (!owner) return bad('Solo chi ha creato l\'elenco può gestire i gruppi', 403);
+      const name = text(body.name, 40);
+      const w = money(body.weight ?? 1);
+      if (!name) return bad('Scrivi un nome per il gruppo (max 40 caratteri)');
+      if (!w || w > 9999) return bad('Peso non valido');
+      const g = await one(`insert into list_groups (list_id, name, weight) values ($1, $2, $3)
+                           on conflict (list_id, name) do nothing returning id`, [b, name, w]);
+      if (!g) return bad('Esiste già un gruppo con questo nome');
+      return json({ id: g.id });
+    }
+
+    if (c === 'members' && path[3] === 'group' && m === 'PUT') {
+      if (!owner) return bad('Solo chi ha creato l\'elenco può gestire i gruppi', 403);
+      const name = String(body.username || '').toLowerCase();
+      const gid = body.groupId || null;
+      if (gid && !(UUID.test(gid) && await one('select 1 from list_groups where id=$1 and list_id=$2', [gid, b])))
+        return bad('Gruppo non trovato');
+      const r = await q('update list_members set group_id = $3 where list_id = $1 and username = $2 returning 1', [b, name, gid]);
+      if (!r.length) return bad('Partecipante non trovato');
+      return json({ ok: true });
+    }
+
     if (c === 'members') {
       if (!owner) return bad('Solo chi ha creato l\'elenco può gestire i partecipanti', 403);
       const name = String(body.username || req.nextUrl.searchParams.get('username') || '').trim().toLowerCase();
@@ -169,10 +196,32 @@ async function handle(req, path) {
       const from = String(body.from || '').toLowerCase(), to = String(body.to || '').toLowerCase();
       const amount = money(body.amount);
       if (!amount) return bad('Importo non valido');
-      if (from === to || !(await isMember(b, from)) || !(await isMember(b, to)))
+      if (from === to || !(await isParty(b, from)) || !(await isParty(b, to)))
         return bad('Scegli due partecipanti diversi');
       await q(`insert into payments (list_id, from_user, to_user, amount, created_by)
                values ($1, $2, $3, $4, $5)`, [b, from, to, amount, u.username]);
+      return json({ ok: true });
+    }
+  }
+
+  // ---------- singolo gruppo ----------
+  if (a === 'groups' && b && UUID.test(b)) {
+    const g = await one('select * from list_groups where id = $1', [b]);
+    const list = g && await visibleList(g.list_id, u);
+    if (!list) return bad('Gruppo non trovato', 404);
+    if (!list.is_owner) return bad('Solo chi ha creato l\'elenco può gestire i gruppi', 403);
+    if (m === 'DELETE') {
+      await q(`delete from payments where list_id = $1 and (from_user = $2 or to_user = $2)`, [g.list_id, '@' + b]);
+      await q('delete from list_groups where id = $1', [b]);
+      return json({ ok: true });
+    }
+    if (m === 'PATCH') {
+      const name = body.name === undefined ? g.name : text(body.name, 40);
+      const w = body.weight === undefined ? Number(g.weight) : money(body.weight);
+      if (!name) return bad('Nome del gruppo non valido');
+      if (!w || w > 9999) return bad('Peso non valido');
+      try { await q('update list_groups set name = $2, weight = $3 where id = $1', [b, name, w]); }
+      catch { return bad('Esiste già un gruppo con questo nome'); }
       return json({ ok: true });
     }
   }

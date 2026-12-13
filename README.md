@@ -14,6 +14,10 @@ Dividi le spese di gruppo: elenchi condivisi, quote (pesi), rimborsi, riepilogo 
 ## Database
 Lo schema è in `schema.sql` (tabelle `users`, `lists`, `list_members`, `expenses`, `payments`).
 
+## Novità v2.1
+- Gruppi con peso (es. famiglie): il gruppo paga come un'unica unità, qualunque sia il numero di persone
+- Nuova grafica: barra in basso sul telefono, avatar, riquadro con il tuo saldo, spese raggruppate per giorno, ricerca
+
 ## Novità v2
 - Database su Neon al posto di Supabase (niente più pausa dopo 7 giorni)
 - "Pagato da": si può registrare una spesa pagata da un altro partecipante

@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { useApp, api, fmtDate } from '../../lib/app';
+import { useApp, api, fmtDate, Avatar } from '../../lib/app';
 
 export default function Elenchi() {
   const { lists, cur, pick, loadLists } = useApp();
@@ -60,7 +60,7 @@ export default function Elenchi() {
           </div>
         ) : (
           <div className="row" key={l.id} style={{ alignItems: 'center' }}>
-            <span><b>{l.name}</b> <small>— di {l.username}, {fmtDate(l.created_at)}</small></span>
+            <span className="who"><Avatar name={l.name} /><span><b>{l.name}</b><br /><small>di {l.username} · {fmtDate(l.created_at)}</small></span></span>
             <span className="f" style={{ flexWrap: 'nowrap', alignItems: 'center' }}>
               {l.id === cur ? <small>✓ in uso</small> : <button className="g" onClick={() => open(l.id)}>Apri</button>}
               {l.is_owner && <>

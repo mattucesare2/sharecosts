@@ -6,10 +6,10 @@ export default function Riepilogo() {
   const [data] = useListData(cur, 30000);
 
   if (!cur) return <NoList />;
-  if (!data) return <div className="card"><small>Caricamento…</small></div>;
+  if (!data) return <div className="card"><div className="spin" /></div>;
   const exp = [...data.expenses].reverse();
-  const { members: mem, payments: pay } = data;
-  const s = settle(exp, mem, pay);
+  const { members: mem, payments: pay, groups = [] } = data;
+  const s = settle(exp, mem, pay, groups);
   const d = new Date().toLocaleDateString('it-IT');
 
   return (
@@ -35,13 +35,13 @@ export default function Riepilogo() {
         </tbody>
       </table>
 
-      <h3 style={{ marginTop: 16 }}>Per persona</h3>
+      <h3 style={{ marginTop: 16 }}>Per persona / gruppo</h3>
       <table className="tb">
         <thead><tr><th>Nome</th><th className="r">Quota</th><th className="r">Ha speso</th><th className="r">Deve sostenere</th><th className="r">Rimborsi</th><th className="r">Saldo</th></tr></thead>
         <tbody>
           {s.rows.map(r => (
-            <tr key={r.n}>
-              <td>{r.n}</td><td className="r">{String(r.w).replace('.', ',')}</td><td className="r">{eur(r.paid)}</td>
+            <tr key={r.key}>
+              <td>{r.n}{r.group && <small> ({r.people.join(', ')})</small>}</td><td className="r">{String(r.w).replace('.', ',')}</td><td className="r">{eur(r.paid)}</td>
               <td className="r">{eur(r.owed)}</td><td className="r">{r.refunds ? eur(r.refunds) : '—'}</td>
               <td className="r">{r.v > 0 ? '+' : ''}{eur(r.v / 100)}</td>
             </tr>
@@ -54,7 +54,7 @@ export default function Riepilogo() {
         <table className="tb">
           <thead><tr><th>Data</th><th>Da</th><th>A</th><th className="r">Importo</th></tr></thead>
           <tbody>
-            {pay.map(p => <tr key={p.id}><td>{fmtDate(p.created_at)}</td><td>{p.from_user}</td><td>{p.to_user}</td><td className="r">{eur(Number(p.amount))}</td></tr>)}
+            {pay.map(p => <tr key={p.id}><td>{fmtDate(p.created_at)}</td><td>{s.label(p.from_user)}</td><td>{s.label(p.to_user)}</td><td className="r">{eur(Number(p.amount))}</td></tr>)}
           </tbody>
         </table>
       </>}

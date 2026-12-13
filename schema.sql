@@ -43,3 +43,15 @@ create table payments (
   check (from_user <> to_user)
 );
 create index on payments (list_id);
+-- gruppi con peso (v2.1): chi è in un gruppo conta con il peso del gruppo
+create table list_groups (
+  id uuid primary key default gen_random_uuid(),
+  list_id uuid not null references lists(id) on delete cascade,
+  name text not null check (length(name) between 1 and 40),
+  weight numeric(6,2) not null default 1 check (weight > 0),
+  created_at timestamptz not null default now(),
+  unique (list_id, name)
+);
+create index on list_groups (list_id);
+alter table list_members add column group_id uuid references list_groups(id) on delete set null;
+-- nei rimborsi from_user/to_user è un nome utente oppure '@' + id del gruppo
