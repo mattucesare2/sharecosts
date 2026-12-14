@@ -96,3 +96,20 @@ button.sm{padding:3px 9px;font-size:12px;white-space:nowrap}
   .card,.hl{border:0;padding:0;margin:0;background:#fff;box-shadow:none}
 }
 .mw{flex-wrap:wrap}.mw>.who{flex:1 1 140px}
+/* "per chi" */
+.fw{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.tg{display:inline-flex;align-items:center;gap:5px;padding:6px 11px;border:1px solid var(--bd);border-radius:999px;font-size:13px;cursor:pointer;user-select:none;color:var(--mut);background:var(--bg)}
+.tg input{display:none}
+.tg::before{content:'○';font-size:12px}
+.tg.on{border-color:var(--ac);color:var(--ac);background:color-mix(in srgb,var(--ac) 12%,transparent);font-weight:600}
+.tg.on::before{content:'✓'}
+/* v2.3: interfaccia più guidata */
+.addbtn{display:block;width:100%;margin:10px 0;padding:15px;font-size:16px;border-radius:14px;box-shadow:var(--sh)}
+.addform{border-color:var(--ac);border-width:2px}
+.bal{display:flex;flex-direction:column;align-items:flex-end;flex:none}
+.bal small{font-size:11px}
+.steps ol{margin:4px 0 0;padding-left:20px;line-height:1.9}
+.steps li.done{color:var(--mut);text-decoration:line-through}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:50;background:var(--tx);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:600;font-size:14px;box-shadow:0 6px 20px rgba(0,0,0,.2);animation:tin .2s ease-out;max-width:90vw}
+@media(max-width:640px){.toast{bottom:84px}}
+@keyframes tin{from{opacity:0;transform:translate(-50%,8px)}}

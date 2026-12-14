@@ -20,8 +20,20 @@ const text = (v, max) => {
   return s && s.length <= max ? s : null;
 };
 
-const EXP_COLS = `id, list_id, user_id, username, description, amount::float8 as amount,
+const EXP_COLS = `id, list_id, user_id, username, description, amount::float8 as amount, shared_with,
   to_char(spent_on, 'YYYY-MM-DD') as spent_on, created_at`;
+
+// "Per chi" di una spesa: elenco di nomi utente, oppure null = tutti i partecipanti.
+async function sharedWith(listId, v) {
+  if (v === undefined) return { keep: true };
+  if (v === null) return { value: null };
+  if (!Array.isArray(v)) return { error: 'Elenco "per chi" non valido' };
+  const names = [...new Set(v.map(x => String(x).toLowerCase()))];
+  if (!names.length) return { error: 'Scegli almeno una persona per cui è la spesa' };
+  const mem = (await q('select username from list_members where list_id = $1', [listId])).map(r => r.username);
+  if (names.some(n => !mem.includes(n))) return { error: 'Puoi scegliere solo partecipanti dell\'elenco' };
+  return { value: mem.every(n => names.includes(n)) ? null : names };
+}
 
 async function visibleList(id, u) {
   if (!UUID.test(id)) return null;
@@ -210,10 +222,12 @@ async function handle(req, path) {
       if (!description) return bad('Scrivi cosa hai comprato');
       if (!amount) return bad('Importo non valido');
       if (!(await isMember(b, payer))) return bad('Chi ha pagato deve essere tra i partecipanti');
+      const sw = await sharedWith(b, body.sharedWith ?? null);
+      if (sw.error) return bad(sw.error);
       const e = await one(
-        `insert into expenses (list_id, user_id, username, description, amount, spent_on)
-         values ($1, $2, $3, $4, $5, coalesce($6::date, current_date)) returning id`,
-        [b, u.id, payer, description, amount, spent]);
+        `insert into expenses (list_id, user_id, username, description, amount, spent_on, shared_with)
+         values ($1, $2, $3, $4, $5, coalesce($6::date, current_date), $7) returning id`,
+        [b, u.id, payer, description, amount, spent, sw.value]);
       return json({ id: e.id });
     }
 
@@ -314,9 +328,12 @@ async function handle(req, path) {
       if (!description || !amount) return bad('Descrizione o importo non validi');
       if (payer !== row.username && !(await isMember(row.list_id, payer)))
         return bad('Chi ha pagato deve essere tra i partecipanti');
+      const sw = await sharedWith(row.list_id, body.sharedWith);
+      if (sw.error) return bad(sw.error);
       await q(`update expenses set description = $2, amount = $3, username = $4,
-               spent_on = coalesce($5::date, spent_on) where id = $1`,
-        [b, description, amount, payer, spent]);
+               spent_on = coalesce($5::date, spent_on),
+               shared_with = case when $6 then shared_with else $7::text[] end where id = $1`,
+        [b, description, amount, payer, spent, !!sw.keep, sw.keep ? null : sw.value]);
       return json({ ok: true });
     }
   }

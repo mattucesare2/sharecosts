@@ -14,6 +14,10 @@ Dividi le spese di gruppo: elenchi condivisi, quote (pesi), rimborsi, riepilogo 
 ## Database
 Lo schema è in `schema.sql` (tabelle `users`, `lists`, `list_members`, `expenses`, `payments`).
 
+## Novità v2.3
+- "Per chi è?": ogni spesa parte con tutti spuntati, si toglie chi non ne usufruisce (i pesi contano tra chi resta)
+- Interfaccia più guidata: pulsante grande "Aggiungi una spesa", "X deve dare Y a Z", conferme a comparsa, primi passi per gli elenchi nuovi
+
 ## Novità v2.2
 - Gestione utenti (pagina "Utenti", solo per amministratori): crea utenti, reimposta password, blocca/sblocca, scegli chi è admin
 - Deve restare sempre almeno un amministratore attivo; un admin non può togliersi il ruolo da solo

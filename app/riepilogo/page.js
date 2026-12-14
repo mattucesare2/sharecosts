@@ -1,5 +1,5 @@
 'use client';
-import { useApp, useListData, settle, eur, fmtDate, NoList, VERSION } from '../../lib/app';
+import { useApp, useListData, settle, eur, fmtDate, NoList, VERSION, forLabel } from '../../lib/app';
 
 export default function Riepilogo() {
   const { cur, curList } = useApp();
@@ -28,7 +28,7 @@ export default function Riepilogo() {
           {exp.map(e => (
             <tr key={e.id}>
               <td>{fmtDate(e.spent_on)}</td>
-              <td>{e.description}</td><td>{e.username}</td><td className="r">{eur(Number(e.amount))}</td>
+              <td>{e.description}{forLabel(e, mem, groups) && <small> ({forLabel(e, mem, groups)})</small>}</td><td>{e.username}</td><td className="r">{eur(Number(e.amount))}</td>
             </tr>
           ))}
           <tr><td colSpan={3}><b>Totale</b></td><td className="r"><b>{eur(s.total)}</b></td></tr>
