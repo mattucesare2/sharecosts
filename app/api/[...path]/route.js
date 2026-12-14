@@ -57,22 +57,90 @@ async function handle(req, path) {
            on conflict (username) do nothing returning id, username`, [username, hash]);
         if (!user) return bad('Nome utente già in uso');
         await setSession(user);
-        return json({ user });
+        return json({ user: { ...user, is_admin: false } });
       }
-      const row = await one('select id, username, password_hash from users where username = $1', [username]);
+      const row = await one('select id, username, password_hash, disabled, is_admin from users where username = $1', [username]);
       if (!row || !(await bcrypt.compare(password, row.password_hash))) {
         await new Promise(r => setTimeout(r, 400));
         return bad('Nome utente o password errati', 401);
       }
+      if (row.disabled) return bad('Account bloccato: contatta un amministratore', 403);
       await setSession(row);
-      return json({ user: { id: row.id, username: row.username } });
+      return json({ user: { id: row.id, username: row.username, is_admin: row.is_admin } });
     }
   }
 
   const u = await getUser();
   if (!u) return bad('Non autenticato', 401);
+  const acc = await one('select username, is_admin, disabled from users where id = $1', [u.id]);
+  if (!acc || acc.disabled) { clearSession(); return bad('Non autenticato', 401); }
+  u.is_admin = acc.is_admin;
 
   if (a === 'me' && m === 'GET') return json({ user: u });
+
+  // ---------- amministrazione utenti (solo admin) ----------
+  if (a === 'admin') {
+    if (!u.is_admin) return bad('Solo gli amministratori possono farlo', 403);
+    if (b === 'users' && !c) {
+      if (m === 'GET') {
+        const users = await q(
+          `select u.id, u.username, u.is_admin, u.disabled, u.created_at,
+             (select count(*)::int from lists l where l.user_id = u.id) as lists_owned,
+             (select count(*)::int from list_members m where m.username = u.username) as memberships,
+             (select count(*)::int from expenses e where e.user_id = u.id) as expenses
+           from users u order by u.is_admin desc, u.username`);
+        return json({ users });
+      }
+      if (m === 'POST') {
+        const username = String(body.username || '').trim().toLowerCase();
+        const password = String(body.password || '');
+        if (!USER.test(username)) return bad('Nome utente: 3-20 caratteri (lettere, numeri, . _ -)');
+        if (password.length < 6 || password.length > 100) return bad('La password deve avere almeno 6 caratteri');
+        const nu = await one(
+          `insert into users (username, password_hash, is_admin) values ($1, $2, $3)
+           on conflict (username) do nothing returning id`, [username, await bcrypt.hash(password, 10), !!body.isAdmin]);
+        if (!nu) return bad('Nome utente già in uso');
+        return json({ id: nu.id });
+      }
+    }
+    if (b === 'users' && c && UUID.test(c)) {
+      const t = await one('select id, username, is_admin, disabled from users where id = $1', [c]);
+      if (!t) return bad('Utente non trovato', 404);
+      const self = t.id === u.id;
+      const otherAdmins = async () => (await one(
+        'select count(*)::int as n from users where is_admin and not disabled and id <> $1', [t.id])).n;
+      if (m === 'PATCH') {
+        if (body.isAdmin !== undefined) {
+          const v = !!body.isAdmin;
+          if (!v && self) return bad('Non puoi toglierti da solo il ruolo di amministratore');
+          if (!v && t.is_admin && !(await otherAdmins())) return bad('Deve restare almeno un amministratore');
+          await q('update users set is_admin = $2 where id = $1', [c, v]);
+        }
+        if (body.disabled !== undefined) {
+          const v = !!body.disabled;
+          if (v && self) return bad('Non puoi bloccare il tuo account');
+          if (v && t.is_admin && !(await otherAdmins())) return bad('Deve restare almeno un amministratore attivo');
+          await q('update users set disabled = $2 where id = $1', [c, v]);
+        }
+        if (body.password !== undefined) {
+          const np = String(body.password);
+          if (np.length < 6 || np.length > 100) return bad('La password deve avere almeno 6 caratteri');
+          await q('update users set password_hash = $2 where id = $1', [c, await bcrypt.hash(np, 10)]);
+        }
+        return json({ ok: true });
+      }
+      if (m === 'DELETE') {
+        if (self) return bad('Non puoi eliminare il tuo account');
+        if (t.is_admin && !(await otherAdmins())) return bad('Deve restare almeno un amministratore');
+        const used = await one(
+          `select (select count(*)::int from lists where user_id = $1) + (select count(*)::int from expenses where user_id = $1) as n`, [c]);
+        if (used.n > 0) return bad('Questo utente ha creato elenchi o spese: eliminarlo cancellerebbe dati di altri. Bloccalo invece.', 409);
+        await q('delete from users where id = $1', [c]);
+        return json({ ok: true });
+      }
+    }
+    return bad('Richiesta non valida', 404);
+  }
 
   if (a === 'auth' && b === 'password' && m === 'POST') {
     const np = String(body.newPassword || '');

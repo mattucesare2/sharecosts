@@ -55,3 +55,6 @@ create table list_groups (
 create index on list_groups (list_id);
 alter table list_members add column group_id uuid references list_groups(id) on delete set null;
 -- nei rimborsi from_user/to_user è un nome utente oppure '@' + id del gruppo
+-- ruoli (v2.2)
+alter table users add column is_admin boolean not null default false;
+alter table users add column disabled boolean not null default false;

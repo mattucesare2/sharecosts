@@ -14,6 +14,10 @@ Dividi le spese di gruppo: elenchi condivisi, quote (pesi), rimborsi, riepilogo 
 ## Database
 Lo schema è in `schema.sql` (tabelle `users`, `lists`, `list_members`, `expenses`, `payments`).
 
+## Novità v2.2
+- Gestione utenti (pagina "Utenti", solo per amministratori): crea utenti, reimposta password, blocca/sblocca, scegli chi è admin
+- Deve restare sempre almeno un amministratore attivo; un admin non può togliersi il ruolo da solo
+
 ## Novità v2.1
 - Gruppi con peso (es. famiglie): il gruppo paga come un'unica unità, qualunque sia il numero di persone
 - Nuova grafica: barra in basso sul telefono, avatar, riquadro con il tuo saldo, spese raggruppate per giorno, ricerca
