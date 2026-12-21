@@ -113,3 +113,4 @@ button.sm{padding:3px 9px;font-size:12px;white-space:nowrap}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:50;background:var(--tx);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:600;font-size:14px;box-shadow:0 6px 20px rgba(0,0,0,.2);animation:tin .2s ease-out;max-width:90vw}
 @media(max-width:640px){.toast{bottom:84px}}
 @keyframes tin{from{opacity:0;transform:translate(-50%,8px)}}
+.paybtn{display:block;width:100%;margin:-2px 0 10px;padding:11px;border-radius:14px;background:var(--card);font-weight:600;color:var(--tx)}

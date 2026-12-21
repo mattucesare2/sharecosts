@@ -13,6 +13,7 @@ export default function Spese() {
   const [forW, setForW] = useState(null);
   const [open, setOpen] = useState(false);
   const [toast, setToast] = useState('');
+  const [pf, setPf] = useState(null); // modulo "registra un pagamento": { from, to, amt }
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(''), 2600); return () => clearTimeout(t); }, [toast]);
 
   const act = async (fn, ok) => {
@@ -40,8 +41,8 @@ export default function Spese() {
   };
   const delExp = id => confirm('Eliminare questa spesa?') && act(() => api('expenses/' + id, 'DELETE'), 'Spesa eliminata');
   const markPaid = o => confirm(`Confermi che ${o.from} ha dato ${eur(o.v)} a ${o.to}?`) &&
-    act(() => api(`lists/${cur}/payments`, 'POST', { from: o.fromKey, to: o.toKey, amount: o.v }), '✓ Rimborso registrato');
-  const delPay = id => confirm('Annullare questo rimborso?') && act(() => api('payments/' + id, 'DELETE'), 'Rimborso annullato');
+    act(() => api(`lists/${cur}/payments`, 'POST', { from: o.fromKey, to: o.toKey, amount: o.v }), '✓ Pagamento registrato');
+  const delPay = id => confirm('Annullare questo pagamento?') && act(() => api('payments/' + id, 'DELETE'), 'Pagamento annullato');
 
   if (!cur) return <NoList />;
   if (!data) return <div className="card"><div className="spin" /></div>;
@@ -53,6 +54,22 @@ export default function Spese() {
   const validFor = v => v && v.filter(n => names.includes(n)).length ? v.filter(n => names.includes(n)) : null;
   const mine = s.rows.find(r => r.people.includes(me));
   const involved = o => isOwner || o.fromPeople.includes(me) || o.toPeople.includes(me);
+  const myKey = units.find(u => u.people.includes(me))?.key || '';
+  const openPay = (from = myKey, to = '', amt = '') => {
+    setOpen(false); setErr('');
+    setPf({ from, to: to || units.find(u => u.key !== from)?.key || '', amt: amt ? String(amt).replace('.', ',') : '' });
+  };
+  const savePay = e => {
+    e.preventDefault();
+    const a = num(pf.amt);
+    if (pf.from === pf.to) return setErr('Chi dà e chi riceve devono essere diversi');
+    if (!(a > 0)) return setErr('Importo non valido');
+    const lab = k => units.find(u => u.key === k)?.n || k;
+    act(async () => {
+      await api(`lists/${cur}/payments`, 'POST', { from: pf.from, to: pf.to, amount: a });
+      setPf(null);
+    }, `✓ Registrato: ${lab(pf.from)} ha dato ${eur(a)} a ${lab(pf.to)}`);
+  };
 
   const q = find.trim().toLowerCase();
   const shown = q ? exp.filter(e => e.description.toLowerCase().includes(q) || e.username.includes(q)) : exp;
@@ -75,7 +92,10 @@ export default function Spese() {
       </div>
 
       {!open ? (
-        <button className="addbtn" onClick={() => { setOpen(true); setErr(''); setDay(today()); }}>＋ Aggiungi una spesa</button>
+        <>
+          <button className="addbtn" onClick={() => { setPf(null); setOpen(true); setErr(''); setDay(today()); }}>＋ Aggiungi una spesa</button>
+          {units.length > 1 && !pf && <button className="g paybtn" onClick={() => openPay()}>💵 Registra un pagamento (contanti, bonifico, acconto…)</button>}
+        </>
       ) : (
       <form className="card addform" onSubmit={addExp}>
         <div className="f" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
@@ -107,7 +127,39 @@ export default function Spese() {
         {err && <p className="err">{err}</p>}
       </form>
       )}
-      {!open && err && <p className="err">{err}</p>}
+      {pf && (
+        <form className="card addform" onSubmit={savePay}>
+          <div className="f" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+            <h3 style={{ margin: 0 }}>💵 Registra un pagamento</h3>
+            <button type="button" className="g sm" onClick={() => setPf(null)}>Chiudi</button>
+          </div>
+          <small>Quando qualcuno dà soldi a un altro per pareggiare i conti. Non è una spesa: aggiorna solo i saldi.</small>
+          <div className="f" style={{ marginTop: 10 }}>
+            <label className="lb">Chi ha dato
+              <select value={pf.from} onChange={e => setPf({ ...pf, from: e.target.value })}>
+                {units.map(u => <option key={u.key} value={u.key}>{u.group ? '👪 ' : ''}{u.n}{u.people.includes(me) ? ' (io)' : ''}</option>)}
+              </select>
+            </label>
+            <label className="lb">A chi
+              <select value={pf.to} onChange={e => setPf({ ...pf, to: e.target.value })}>
+                {units.map(u => <option key={u.key} value={u.key}>{u.group ? '👪 ' : ''}{u.n}{u.people.includes(me) ? ' (io)' : ''}</option>)}
+              </select>
+            </label>
+          </div>
+          <div className="f" style={{ marginTop: 10, alignItems: 'flex-end' }}>
+            <label className="lb">Quanto
+              <input autoFocus className="amt" style={{ maxWidth: 'none' }} placeholder="0,00 €" inputMode="decimal" value={pf.amt} onChange={e => setPf({ ...pf, amt: e.target.value })} />
+            </label>
+            <button type="submit" disabled={busy}>Registra</button>
+          </div>
+          {(() => {
+            const o = s.out.find(x => x.fromKey === pf.from && x.toKey === pf.to);
+            return o ? <p style={{ margin: '8px 0 0' }}><small>Debito attuale: {eur(o.v)} · <a href="#" onClick={e => { e.preventDefault(); setPf({ ...pf, amt: String(o.v).replace('.', ',') }); }}>usa tutto l'importo</a></small></p> : null;
+          })()}
+          {err && <p className="err">{err}</p>}
+        </form>
+      )}
+      {!open && !pf && err && <p className="err">{err}</p>}
 
       {!exp.length && (
         <div className="card steps">
@@ -124,12 +176,15 @@ export default function Spese() {
         <div className="card hl">
           <h3>Chi deve a chi</h3>
           {!s.out.length && <small>Tutti in pari 🎉 Nessuno deve niente a nessuno.</small>}
-          {s.out.length > 0 && <small>Quando uno paga l'altro, premi <b>✓ Saldato</b> e i conti si aggiornano.</small>}
+          {s.out.length > 0 && <small>Se ha pagato tutto premi <b>✓ Saldato</b>; se ha dato solo una parte premi <b>Parte</b> e scrivi quanto.</small>}
           {s.out.map((o, i) => (
             <div className="row" key={i}>
               <span className="who"><Avatar name={o.from} group={o.fromKey.startsWith('@')} />
                 <span><b>{o.from}</b> deve dare <b className="neg">{eur(o.v)}</b> a <b>{o.to}</b></span></span>
-              {involved(o) && <button className="g sm" disabled={busy} title="Segna questo debito come saldato" onClick={() => markPaid(o)}>✓ Saldato</button>}
+              {involved(o) && <span className="f" style={{ flexWrap: 'nowrap', gap: 4 }}>
+                <button className="g sm" disabled={busy} title="Segna tutto il debito come saldato" onClick={() => markPaid(o)}>✓ Saldato</button>
+                <button className="g sm" disabled={busy} title="Ha dato solo una parte" onClick={() => { openPay(o.fromKey, o.toKey); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Parte</button>
+              </span>}
             </div>
           ))}
         </div>
@@ -140,7 +195,7 @@ export default function Spese() {
               <span className="who">
                 <Avatar name={r.n} group={r.group} />
                 <span>{r.n} {r.group && <span className="chip">peso {String(r.w).replace('.', ',')}</span>}<br />
-                  <small>{r.group && `${r.people.join(', ')} · `}speso {eur(r.paid)} · quota {eur(r.owed)}{r.refunds ? ` · rimborsi ${r.refunds > 0 ? '+' : ''}${eur(r.refunds)}` : ''}</small></span>
+                  <small>{r.group && `${r.people.join(', ')} · `}speso {eur(r.paid)} · quota {eur(r.owed)}{r.refunds ? ` · pagamenti ${r.refunds > 0 ? '+' : ''}${eur(r.refunds)}` : ''}</small></span>
               </span>
               <span className="bal"><b className={r.v > 0 ? 'pos' : r.v < 0 ? 'neg' : ''}>{r.v > 0 ? '+' : ''}{eur(r.v / 100)}</b>
                 <small>{r.v > 0 ? 'riceve' : r.v < 0 ? 'deve dare' : 'in pari'}</small></span>
@@ -191,7 +246,7 @@ export default function Spese() {
 
       {pay.length > 0 && (
         <div className="card cmp">
-          <h3>Rimborsi registrati</h3>
+          <h3>Pagamenti registrati</h3>
           {pay.map(p => (
             <div className="row" key={p.id}>
               <span>{s.label(p.from_user)} → {s.label(p.to_user)} <small>· {fmtDate(p.created_at)}</small></span>

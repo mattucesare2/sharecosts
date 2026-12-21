@@ -37,7 +37,7 @@ export default function Riepilogo() {
 
       <h3 style={{ marginTop: 16 }}>Per persona / gruppo</h3>
       <table className="tb">
-        <thead><tr><th>Nome</th><th className="r">Quota</th><th className="r">Ha speso</th><th className="r">Deve sostenere</th><th className="r">Rimborsi</th><th className="r">Saldo</th></tr></thead>
+        <thead><tr><th>Nome</th><th className="r">Quota</th><th className="r">Ha speso</th><th className="r">Deve sostenere</th><th className="r">Pagamenti</th><th className="r">Saldo</th></tr></thead>
         <tbody>
           {s.rows.map(r => (
             <tr key={r.key}>
@@ -50,7 +50,7 @@ export default function Riepilogo() {
       </table>
 
       {pay.length > 0 && <>
-        <h3 style={{ marginTop: 16 }}>Rimborsi già fatti</h3>
+        <h3 style={{ marginTop: 16 }}>Pagamenti già fatti</h3>
         <table className="tb">
           <thead><tr><th>Data</th><th>Da</th><th>A</th><th className="r">Importo</th></tr></thead>
           <tbody>
