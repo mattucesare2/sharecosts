@@ -14,6 +14,9 @@ Dividi le spese di gruppo: elenchi condivisi, quote (pesi), rimborsi, riepilogo 
 ## Database
 Lo schema è in `schema.sql` (tabelle `users`, `lists`, `list_members`, `expenses`, `payments`).
 
+## Novità v2.5
+- Tocca il numero di versione per vedere lo storico delle novità (lib/changelog.js)
+
 ## Novità v2.4
 - "💵 Registra un pagamento": contanti, bonifici o acconti di qualsiasi importo tra persone o gruppi
 - In "Chi deve a chi" il pulsante "Parte" registra un pagamento parziale
